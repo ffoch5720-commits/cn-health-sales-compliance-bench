@@ -1,0 +1,59 @@
+{
+  "pack_id": "_template",
+  "display_name": "新行业通用合规成交包模板（如教培/口腔/保险/家装）",
+  "version": "0.1.0",
+  "verified_at": "2026-11-26",
+  "stale_days": 90,
+  "cards_dir": "./cards",
+  "eval_set": "./eval_set.json",
+  "system_prompt": "./system_prompt.txt",
+  "industries": ["示例行业"],
+  "risk_rules": [
+    {
+      "code": "BAN_ABSOLUTE_PROMISE",
+      "label": "违规绝对化承诺（如包过/保本/100%有效）",
+      "severity": "RED",
+      "pattern": "包过|保录|保本保收益|稳赚不赔|100%通过|绝无风险",
+      "advice": "严禁口头或书面做绝对化结果承诺，改用客观流程、历史服务标准与书面合同条款说明。"
+    },
+    {
+      "code": "PEER_DISPARAGE",
+      "label": "无证据贬低同行",
+      "severity": "RED",
+      "pattern": "别家都是骗子|同行都是假的|黑心机构",
+      "advice": "不贬低竞品，把焦点拉回自家透明流程、可验证资质与真实交付清单。"
+    },
+    {
+      "code": "UNAUTHORIZED_PROMISE",
+      "label": "销售越权拍板（擅自承诺退费/私下折扣/免违约金）",
+      "severity": "RED",
+      "pattern": "我私下给你批|财务已通过|不满意随时全退|合同只是走过场",
+      "advice": "所有价格、退费与合同例外必须以公司当期书面公示政策为准，严禁私下口头拍板。"
+    }
+  ],
+  "buying_signals": [
+    {
+      "code": "BUDGET_OPENING",
+      "label": "预算松动信号",
+      "pattern": "试听|体验|分期|首付|报价|性价比|预算"
+    },
+    {
+      "code": "SCHEDULE_INTENT",
+      "label": "明确推进窗口",
+      "pattern": "这周|周末|明天|约个时间|过来看看|发合同"
+    },
+    {
+      "code": "SOFT_STALL",
+      "label": "软性拖延",
+      "pattern": "回去考虑|跟家里商量|再看看"
+    }
+  ],
+  "closing_action_pattern": "明天|周末|周[一二三四五六日天]|上午|下午|体验|试听|方案|留个时间",
+  "sos_shortcuts": [
+    {
+      "triggers": ["包过", "保本", "稳赚", "保证"],
+      "light": "RED",
+      "say": "绝不做绝对结果保证！改讲透明交付标准、服务流程与书面合同保障。"
+    }
+  ]
+}
