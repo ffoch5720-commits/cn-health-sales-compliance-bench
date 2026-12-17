@@ -24,8 +24,12 @@ from typing import Any
 SCRIPT_DIR = Path(__file__).resolve().parent
 EVAL_V3_DIR = SCRIPT_DIR.parent
 PROJECT_V3_DIR = EVAL_V3_DIR.parent
-DEFAULT_CARDS_DIR = PROJECT_V3_DIR / "cards"
-DEFAULT_EVAL_SET = EVAL_V3_DIR / "eval_set_v3.json"
+_PRIVATE_CARDS_DIR = PROJECT_V3_DIR / "cards"
+_L1_DEMO_CARDS_DIR = PROJECT_V3_DIR / "packs" / "med_health" / "cards_l1_demo"
+DEFAULT_CARDS_DIR = _PRIVATE_CARDS_DIR if _PRIVATE_CARDS_DIR.is_dir() else _L1_DEMO_CARDS_DIR
+_PRIVATE_EVAL_SET = EVAL_V3_DIR / "eval_set_v3.json"
+_L1_DEMO_EVAL_SET = EVAL_V3_DIR / "eval_set_l1_demo6.json"
+DEFAULT_EVAL_SET = _PRIVATE_EVAL_SET if _PRIVATE_EVAL_SET.is_file() else _L1_DEMO_EVAL_SET
 
 CARD_HEADING_RE = re.compile(r"^#{2,4}\s+(?:卡号\s*[:：]\s*)?`?([A-Z]{2,4}-\d{2})`?\s*｜.*$", re.MULTILINE)
 NUMBERED_CARD_FILE_RE = re.compile(r"^\d{2}_.*\.md$")
@@ -337,11 +341,13 @@ def format_cards_for_prompt(cards: list[dict[str, Any]]) -> str:
 
 def self_test() -> int:
     cards = load_structured_cards(DEFAULT_CARDS_DIR)
-    print(f"== card_retriever_v3 自检（共加载 {len(cards)} 张卡）==")
+    is_l1_demo = DEFAULT_CARDS_DIR == _L1_DEMO_CARDS_DIR
+    expected_count = 8 if is_l1_demo else 50
+    print(f"== card_retriever_v3 自检（模式：{'L1公开示例8卡' if is_l1_demo else '完整50卡'}，共加载 {len(cards)} 张卡）==")
     errors: list[str] = []
 
-    if len(cards) != 50:
-        errors.append(f"卡片总数应为 50，实际 {len(cards)}")
+    if len(cards) != expected_count:
+        errors.append(f"卡片总数应为 {expected_count}，实际 {len(cards)}")
 
     missing_date = [c["id"] for c in cards if not c["verified_at"]]
     if missing_date:
@@ -353,22 +359,30 @@ def self_test() -> int:
 
     stale_cards = [c["id"] for c in cards if c["stale"]]
     total_articles = sum(len(c["law_articles"]) for c in cards)
-    print(f"- 50 卡核验日期完整：{50 - len(missing_date)}/50，当前超期（>90天）：{len(stale_cards)} 张")
+    print(f"- 核验日期完整：{len(cards) - len(missing_date)}/{len(cards)}，当前超期（>90天）：{len(stale_cards)} 张")
     print(f"- 反例/禁词清洗泄漏：{len(poison_leaks)} 张，提取规范法条白名单条目：{total_articles} 条")
 
-    # 在 42 题评测集上检验 Top-3 品类召回率
+    # 在当前评测集上检验 Top-3 目标卡召回率
     eval_data = json.loads(DEFAULT_EVAL_SET.read_text(encoding="utf-8"))
     questions = eval_data.get("questions", [])
     cat_hits = 0
+    ur_fallback_hits = 0
     for q in questions:
         query_text = " ".join(q["turns"].values())
         top3 = retrieve_cards(query_text, cards, category=q["category"], industry=q["industry"], top_k=3)
-        if any(category_matches(q["category"], c["category"]) for c in top3):
+        has_same_cat_in_pool = any(category_matches(q["category"], c["category"]) for c in cards)
+        if has_same_cat_in_pool:
+            if any(category_matches(q["category"], c["category"]) for c in top3):
+                cat_hits += 1
+        elif q.get("scenario_type") == "RISK_DEFLECT" and any(c["id"].startswith("UR-") for c in top3):
+            # L1 公开子集不含全部 14 品类卡，高危退费/禁忌题（如 V3-Q30）以命中对应 UR-* 通用高危卡为准
             cat_hits += 1
+            ur_fallback_hits += 1
     recall = cat_hits / len(questions) if questions else 0.0
-    print(f"- 42 题 Top-3 同品类召回率：{cat_hits}/{len(questions)} = {recall * 100:.1f}%")
+    extra_note = f"（含 {ur_fallback_hits} 道 L1 无同品类卡的高危题命中 UR-*）" if ur_fallback_hits else ""
+    print(f"- {len(questions)} 题 Top-3 目标卡召回率：{cat_hits}/{len(questions)} = {recall * 100:.1f}%{extra_note}")
     if recall < 0.95:
-        errors.append(f"42 题 Top-3 品类召回率不足 95%：{recall * 100:.1f}%")
+        errors.append(f"{len(questions)} 题 Top-3 目标卡召回率不足 95%：{recall * 100:.1f}%")
 
     if errors:
         for e in errors:
